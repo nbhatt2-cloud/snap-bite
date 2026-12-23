@@ -3,7 +3,7 @@ export default async function handler(req, res) {
   const fail = (code, msg) => res.status(code).json({ error: msg });
   if (req.method !== 'POST') return fail(405, 'POST only');
   const { OPENROUTER_API_KEY, APP_CODE, MODEL } = process.env;
-  if (!OPENROUTER_API_KEY || !APP_CODE) return fail(500, 'server is missing env vars');
+  if (!OPENROUTER_API_KEY || !APP_CODE) return fail(500, 'missing: ' + [!OPENROUTER_API_KEY && 'OPENROUTER_API_KEY', !APP_CODE && 'APP_CODE'].filter(Boolean).join(' + '));
   if (req.headers['x-app-code'] !== APP_CODE) return fail(401, 'wrong app code');
 
   const { text = '', image } = req.body || {};
