@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snapbite</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="claude:search" content="Snapbite is a photo food log. Snap or describe a meal, get an AI estimate of calories, protein, carbs and fat, fix it, and save it. A bowl fills up through the day. Also a calorie or macro tracker.">
+<style>
+:root{--bg:#fff6e9;--card:#fff;--ink:#3b1f4a;--mute:#7d6788;--acc:#ff6b4a;--lime:#b8e04a;--line:#f0dfc8}
+@media(prefers-color-scheme:dark){:root{--bg:#1f1327;--card:#2d1d38;--ink:#fbefff;--mute:#bca8c8;--line:#45304f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:16px}
+section{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:16px;margin-bottom:14px}
+h1{margin:4px 0 14px;font-size:26px}h2{margin:0 0 10px;font-size:17px}
+button,input,textarea,.btn{font:inherit;color:inherit;border-radius:14px;border:2px solid var(--line);background:transparent;padding:10px 12px}
+button,.btn{cursor:pointer;font-weight:700}
+.pri{background:var(--acc);border-color:var(--acc);color:#2a0d05}
+input,textarea{width:100%;min-width:0}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}
+small,.mute{color:var(--mute)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>📸 Snapbite</h1>
+
+<section>
+<style>
+#bowl{position:relative;height:130px;border:4px solid var(--ink);border-top-width:2px;border-radius:12px 12px 130px 130px;overflow:hidden;margin:0 24px}
+#fill{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--lime);transition:height .6s}
+#num{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:34px;font-weight:800}
+#num small{font-size:13px;color:inherit}
+#macros{display:flex;gap:8px;margin-top:12px;text-align:center}
+#macros div{flex:1;border:2px solid var(--line);border-radius:14px;padding:8px}
+</style>
+<div id="bowl"><div id="fill"></div><div id="num"></div></div>
+<div id="macros"></div>
+<label class="row" style="margin-top:12px"><small>daily goal (kcal)</small><input id="goal" type="number" min="1500" max="5000" step="50"></label>
+</section>
+
+<section>
+<h2>add food 🍜</h2>
+<div id="ai" hidden>
+<label class="btn pri" style="display:block;text-align:center">📷 snap / upload a pic<input id="photo" type="file" accept="image/*" hidden></label>
+<textarea id="desc" rows="2" style="margin:10px 0" placeholder="or type it: 2 eggs on toast + a flat white"></textarea>
+<button id="go" style="width:100%">✨ estimate from text</button>
+</div>
+<p id="status" class="mute" role="status"></p>
+<button id="manual" style="width:100%">✍️ add by hand</button>
+</section>
+
+<section id="review" hidden>
+<style>.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}</style>
+<h2>check it 👀</h2>
+<input id="f-name" aria-label="food name" placeholder="food name">
+<div class="grid">
+<label><small>calories</small><input id="f-kcal" type="number" min="0"></label>
+<label><small>protein (g)</small><input id="f-p" type="number" min="0"></label>
+<label><small>carbs (g)</small><input id="f-c" type="number" min="0"></label>
+<label><small>fat (g)</small><input id="f-f" type="number" min="0"></label>
+</div>
+<p><small id="note"></small></p>
+<div class="row"><button id="cancel">nah</button><button id="save" class="pri">log it ✅</button></div>
+</section>
+
+<section>
+<style>.item{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:2px solid var(--line);overflow-wrap:anywhere}.item button{padding:4px 10px}</style>
+<h2>today 🗓️</h2>
+<div id="log"></div>
+</section>
+
+<section>
+<style>#week{display:flex;gap:6px;align-items:flex-end;height:110px;text-align:center}#week div{flex:1;font-size:11px}#week i{display:block;background:var(--acc);border-radius:6px 6px 0 0;margin-top:2px}</style>
+<h2>last 7 days 📊</h2>
+<div id="week"></div>
+</section>
+<p><small>Estimates are rough guesses, not medical or diet advice. Your log stays in this browser.</small></p>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY='snapbite-v1';
+let data={goal:2200,items:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items))data=s}catch(e){}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){$('status').textContent="couldn't save on this device 😬"}};
+const day=(d=new Date())=>`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+const total=(list,k)=>Math.round(list.reduce((a,x)=>a+x[k],0));
+const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
+
+function render(){
+  const today=data.items.filter(x=>x.day===day()),kcal=total(today,'kcal');
+  $('fill').style.height=Math.min(100,kcal/data.goal*100)+'%';
+  $('num').replaceChildren(el('div',kcal),el('small',`of ${data.goal} kcal`));
+  $('goal').value=data.goal;
+  $('macros').replaceChildren(...[['🍗 protein','p'],['🍞 carbs','c'],['🥑 fat','f']].map(([n,k])=>{const d=el('div');d.append(el('small',n),el('br'),el('b',total(today,k)+'g'));return d}));
+  $('log').replaceChildren(...(today.length?today.map(x=>{const r=el('div');r.className='item';const b=el('button','✕');b.setAttribute('aria-label','delete '+x.name);b.onclick=()=>{data.items.splice(data.items.indexOf(x),1);persist();render()};const t=el('div');t.append(el('b',x.name),el('br'),el('small',`${x.kcal} kcal · P${x.p} C${x.c} F${x.f}`));r.append(t,b);return r}):[el('small','nothing yet, go eat something 😋')]));
+  const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return d});
+  const sums=days.map(d=>total(data.items.filter(x=>x.day===day(d)),'kcal')),max=Math.max(data.goal,...sums);
+  $('week').replaceChildren(...days.map((d,i)=>{const c=el('div',sums[i]||'–'),bar=el('i');bar.style.height=sums[i]/max*70+'px';c.append(bar,el('small',d.toLocaleDateString('en-AU',{weekday:'short'})));return c}));
+}
+
+function review(r,note){
+  $('f-name').value=r.name||'';
+  for(const k of ['kcal','p','c','f'])$('f-'+k).value=Math.max(0,Math.round(Number(r[k])||0));
+  $('note').textContent=note||'';
+  $('review').hidden=false;
+  $('review').scrollIntoView({behavior:'smooth'});
+}
+$('manual').onclick=()=>review({});
+$('cancel').onclick=()=>$('review').hidden=true;
+$('save').onclick=()=>{
+  const item={day:day(),name:$('f-name').value.trim()||'mystery snack'};
+  for(const k of ['kcal','p','c','f'])item[k]=Math.max(0,Math.round(Number($('f-'+k).value)||0));
+  data.items.push(item);persist();render();$('review').hidden=true;$('desc').value='';
+};
+$('goal').onchange=()=>{data.goal=Math.min(5000,Math.max(1500,Math.round(+$('goal').value)||2200));persist();render()};
+render();
+
+const shrink=async file=>{
+  const img=await createImageBitmap(file),s=Math.min(1,1024/Math.max(img.width,img.height));
+  const c=el('canvas');c.width=img.width*s;c.height=img.height*s;
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+};
+
+$('ai').hidden=false;
+let busy=false;
+const toUrl=blob=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(blob)});
+function getCode(){
+  let c='';try{c=localStorage.getItem('snapbite-code')||''}catch(e){}
+  if(!c){c=(prompt('app code?')||'').trim();try{localStorage.setItem('snapbite-code',c)}catch(e){}}
+  return c;
+}
+async function estimate(text,file){
+  if(busy)return;const code=getCode();if(!code)return;
+  busy=true;$('go').disabled=true;$('status').textContent='having a squiz… 🔍';
+  try{
+    const body={text};
+    if(file)body.image=await toUrl(await shrink(file));
+    const res=await fetch('/api/estimate',{method:'POST',headers:{'Content-Type':'application/json','x-app-code':code},body:JSON.stringify(body)});
+    const r=await res.json();
+    if(res.status===401){try{localStorage.removeItem('snapbite-code')}catch(e){}}
+    if(!res.ok)throw new Error(r.error);
+    if(!r.food)$('status').textContent="couldn't spot any food there 🤔 try again";
+    else{$('status').textContent='';review(r,r.note)}
+  }catch(e){$('status').textContent="didn't work 😵 "+e.message}
+  busy=false;$('go').disabled=false;
+}
+$('photo').onchange=()=>{const f=$('photo').files[0];if(f)estimate($('desc').value.trim(),f);$('photo').value=''};
+$('go').onclick=()=>{const t=$('desc').value.trim();if(t)estimate(t);else $('status').textContent='type what u ate first 🙃'};
+</script>
+</body>
+</html>
